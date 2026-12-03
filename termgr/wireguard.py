@@ -44,7 +44,7 @@ class Route(NamedTuple):
 def get_current_peers() -> set[str]:
     """Lists the current peers."""
 
-    return set(show(get_config().get("WireGuard", "devname"), _wg=WG).keys())
+    return set(show(get_config().get("WireGuard", "devname"), _wg=WG)["peers"])
 
 
 def get_systems() -> ModelSelect:
@@ -110,12 +110,15 @@ def get_wireguard_config(system: System) -> dict:
 
 
 def add_psk(peers: dict[str, dict], psk: str) -> dict[str, dict]:
-    """Adds the pre-shared key to the peers."""
+    """Adds the pre-shared key to the peers.
+
+    Peers to be removed are kept as they are: dropping them here meant
+    that old keys of re-keyed systems were never removed.
+    """
 
     return {
-        key: {**value, "preshared-key": psk}
+        key: value if value.get("remove") else {**value, "preshared-key": psk}
         for key, value in peers.items()
-        if not value.get("remove")
     }
 
 
@@ -138,14 +141,15 @@ def add_peers(peers: dict[str, dict]) -> None:
 
 
 def update_peers() -> None:
-    """Adds a peer to the terminals network."""
+    """Sets all peers of the terminals network from hwdb.
+
+    Every active peer is set again (so changed allowed IPs are applied)
+    and peers whose key is no longer in hwdb are removed.
+    """
 
     current_peers = get_current_peers()
     active_peers = get_active_peers(get_systems())
     delete_peers = {
         key: {"remove": True} for key in current_peers if key not in active_peers
     }
-    new_peers = {
-        key: value for key, value in active_peers.items() if key not in current_peers
-    }
-    return add_peers({**new_peers, **delete_peers})
+    return add_peers({**active_peers, **delete_peers})
