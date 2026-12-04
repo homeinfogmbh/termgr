@@ -6,7 +6,6 @@ from typing import Optional
 from flask import request
 from peewee import OperationalError
 from requests.exceptions import ChunkedEncodingError, ConnectionError, Timeout
-from html import unescape
 
 from hipster.orm import Queue
 from his import ACCOUNT, authenticated, authorized
@@ -24,7 +23,10 @@ def get_url()-> JSON:
     system=System.select(cascade=True).where(System.id == int(request.args.get('hostname'))).get()
     return JSON(
         {
-            "url": unescape(system.deployment.url),
+            # Only undo HTML-escaped ampersands. html.unescape() also
+            # decodes entities without a semicolon, so "&lte=true" became
+            # "<e=true" and digsigctl wrote that broken URL into Chromium.
+            "url": system.deployment.url.replace("&amp;", "&"),
         },preprocess=None)
 
 @authenticated
